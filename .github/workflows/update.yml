@@ -1,4 +1,4 @@
-name: Update Defold
+name: Update packages
 
 on:
   workflow_dispatch:
@@ -8,17 +8,36 @@ on:
 permissions: {}
 
 jobs:
+  list:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - id: list
+        run: echo "packages=$(node scripts/update.ts --list)" >> "$GITHUB_OUTPUT"
+
   update:
+    needs: list
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     strategy:
       fail-fast: false
+      # Each job pushes its own commit to main; in parallel they would race.
+      max-parallel: 1
       matrix:
-        package:
-          - name: defold-bin
-            channel: stable
+        package: ${{ fromJSON(needs.list.outputs.packages) }}
 
     steps:
       - uses: actions/checkout@v7
@@ -29,21 +48,23 @@ jobs:
 
       - name: Check for updates
         id: check
-        run: node scripts/update-defold.ts --pkg ${{ matrix.package.name }} --channel ${{ matrix.package.channel }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/update.ts --pkg ${{ matrix.package }}
 
       - if: steps.check.outputs.changed == 'true'
         uses: AsakuraMizu/pkgbuild-action@master
         with:
-          path: ${{ matrix.package.name }}
+          path: ${{ matrix.package }}
           updpkgsums: true
 
       - if: steps.check.outputs.changed == 'true'
         uses: EndBug/add-and-commit@v11
         with:
-          add: ${{ matrix.package.name }}/PKGBUILD
+          add: ${{ matrix.package }}/PKGBUILD
           default_author: github_actions
           pull: --rebase --autostash
-          message: '${{ matrix.package.name }}: update to ${{ steps.check.outputs.version }}'
+          message: '${{ matrix.package }}: update to ${{ steps.check.outputs.version }}'
 
   # Commits pushed with GITHUB_TOKEN do not trigger the push workflow.
   publish:
