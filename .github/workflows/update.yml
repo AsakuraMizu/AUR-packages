@@ -53,7 +53,7 @@ jobs:
         run: node scripts/update.ts --pkg ${{ matrix.package }}
 
       - if: steps.check.outputs.changed == 'true'
-        uses: AsakuraMizu/pkgbuild-action@master
+        uses: ouuan/pkgbuild-action@master
         with:
           path: ${{ matrix.package }}
           updpkgsums: true
