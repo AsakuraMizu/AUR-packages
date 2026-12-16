@@ -1,7 +1,10 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 
-/** PKGBUILD variables to set for the latest version, `pkgver` included. */
+/**
+ * PKGBUILD variables to set for the latest version, `pkgver` included.
+ * A change that keeps `pkgver` is an upstream rebuild and bumps `pkgrel`.
+ */
 type Vars = Record<string, string>;
 type Source = (pkgbuild: string) => Promise<Vars>;
 
@@ -30,7 +33,7 @@ const defold: Source = async (pkgbuild) => {
   );
   return {
     _sha1: info.sha1,
-    pkgver: `${info.version}.${info.sha1.slice(0, 7)}`,
+    pkgver: info.version,
   };
 };
 
@@ -104,14 +107,18 @@ for (const [name, value] of Object.entries(vars)) {
   updated = updated.replace(variable(name), () => `${name}=${value}`);
 }
 const changed = updated !== pkgbuild;
+const pkgrel =
+  vars.pkgver === read(pkgbuild, 'pkgver')
+    ? Number(read(pkgbuild, 'pkgrel')) + 1
+    : 1;
 if (changed) {
-  updated = updated.replace(variable('pkgrel'), 'pkgrel=1');
+  updated = updated.replace(variable('pkgrel'), `pkgrel=${pkgrel}`);
   await writeFile(path, updated);
 }
 
 if (process.env.GITHUB_OUTPUT) {
   await appendFile(
     process.env.GITHUB_OUTPUT,
-    `version=${vars.pkgver}\nchanged=${changed}\n`,
+    `version=${vars.pkgver}-${pkgrel}\nchanged=${changed}\n`,
   );
 }
